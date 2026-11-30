@@ -5,5 +5,5 @@
   "minAppVersion": "1.8.0",
   "description": "Scrub through your vault's Git history, compare versions side by side, and restore changes.",
   "author": "Kenta Ninomiya",
-  "isDesktopOnly": true
+  "isDesktopOnly": false
 }

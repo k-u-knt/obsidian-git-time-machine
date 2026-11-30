@@ -1,6 +1,6 @@
 import { Notice, PluginSettingTab, Setting, requireApiVersion, type App } from "obsidian";
 import type GitTimeMachinePlugin from "./main";
-import { describeLocateError } from "./ui/messages";
+import { describeLocateError, locateErrorTitle } from "./ui/messages";
 
 export interface GtmSettings {
   repoPath: string;
@@ -28,6 +28,10 @@ export class GtmSettingTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
     const s = this.plugin.settings;
+
+    // The settings below are shared with the desktop through the synced settings file, so they stay editable.
+    const unavailable = this.plugin.unavailable();
+    if (unavailable) new Setting(containerEl).setName(locateErrorTitle(unavailable)).setDesc(describeLocateError(unavailable));
 
     new Setting(containerEl)
       .setName("Repository folder")

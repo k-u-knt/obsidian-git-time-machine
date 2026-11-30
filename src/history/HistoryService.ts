@@ -1,4 +1,5 @@
-import { GitError, type GitRunner } from "../git/GitRunner";
+import { GitError } from "../git/GitError";
+import type { GitRunner } from "../git/GitRunner";
 import { LruCache } from "./LruCache";
 import { COMMIT_HASH, parseFileLog } from "./parseFileLog";
 import type { Version } from "./types";

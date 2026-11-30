@@ -8,8 +8,31 @@
  * Inner character classes exclude their own opening delimiter ("<", "[", "("): otherwise a long line of "<" or
  * "[" in an old note makes every start position scan to the end of the line (quadratic), freezing the diff view.
  */
-export const ATOMIC =
-  /!?\[\[[^[\]\n]*\]\]|!?\[[^[\]\n]*\]\([^()\n]*\)|\[\^[^[\]\n]*\]|`[^`\n]+`|\$[^$\n]+\$|<[^<>\n]+>|(?<![\w#])#[A-Za-z][\w/-]*|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|==[^=\n]+==/g;
+const ATOMIC =
+  /!?\[\[[^[\]\n]*\]\]|!?\[[^[\]\n]*\]\([^()\n]*\)|\[\^[^[\]\n]*\]|`[^`\n]+`|\$[^$\n]+\$|<[^<>\n]+>|#[A-Za-z][\w/-]*|\*\*[^*\n]+\*\*|__[^_\n]+__|~~[^~\n]+~~|==[^=\n]+==/g;
+/** A "#tag" directly after one of these is ordinary text ("a#b", "##x"), not a tag. */
+const GLUED_BEFORE_TAG = /[\w#]/;
+
+/**
+ * Replaces every ATOMIC construct in `body`. The #tag rule ("not glued to a word or another #") is applied here
+ * instead of with a regex lookbehind: iOS before 16.4 cannot parse a lookbehind, and one such regex anywhere in
+ * the plugin stops the whole plugin from loading there. A rejected tag is skipped by one character, exactly as a
+ * failed lookbehind would be, so a construct that starts inside it ("x#a__b__") is still found.
+ */
+function replaceAtomic(body: string, replace: (m: string) => string): string {
+  let out = "";
+  let last = 0;
+  ATOMIC.lastIndex = 0;
+  for (let m = ATOMIC.exec(body); m; m = ATOMIC.exec(body)) {
+    if (m[0].startsWith("#") && m.index > 0 && GLUED_BEFORE_TAG.test(body[m.index - 1])) {
+      ATOMIC.lastIndex = m.index + 1;
+      continue;
+    }
+    out += body.slice(last, m.index) + replace(m[0]);
+    last = m.index + m[0].length;
+  }
+  return out + body.slice(last);
+}
 export const LINE_PREFIX = /^(?:[ \t]*(?:>[ \t]?|#{1,6}[ \t]+|[-*+][ \t]+(?:\[.\][ \t]+)?|\d+[.)][ \t]+(?:\[.\][ \t]+)?|\[![^\]\n]*\][+-]?[ \t]*))+/;
 export const BLOCK_ID = /[ \t]\^[A-Za-z0-9-]+[ \t]*$/;
 export const ATOMIC_BASE = 0xe000;
@@ -33,7 +56,7 @@ export function markdownProtector(): { protect: (s: string) => string; restore: 
           const prefix = LINE_PREFIX.exec(line)?.[0] ?? "";
           let body = line.slice(prefix.length);
           const id = BLOCK_ID.exec(body)?.[0] ?? "";
-          body = body.slice(0, body.length - id.length).replace(ATOMIC, (m) => token(atomic, ATOMIC_BASE, m));
+          body = replaceAtomic(body.slice(0, body.length - id.length), (m) => token(atomic, ATOMIC_BASE, m));
           return (prefix ? token(fixed, FIXED_BASE, prefix) : "") + body + (id ? token(fixed, FIXED_BASE, id) : "");
         })
         .join("\n"),

@@ -1,13 +1,15 @@
-import { FileSystemAdapter, Notice, Plugin, TFile, normalizePath, type App } from "obsidian";
-import { locateRepo, type LocateResult, type ObsidianGitSettings } from "./git/locateRepo";
+import { FileSystemAdapter, Notice, Platform, Plugin, TFile, normalizePath, type App } from "obsidian";
+import { locateRepo, type LocateFailure, type LocateResult, type ObsidianGitSettings } from "./git/locateRepo";
 import { parseObsidianGitSettings } from "./git/obsidianGitSettings";
 import { HistoryService } from "./history/HistoryService";
+import { mobileDeviceName } from "./platform";
 import { fileKind } from "./render/registry";
 import { DEFAULT_SETTINGS, GtmSettingTab, type GtmSettings } from "./settings";
+import { cannotOpenNotice } from "./ui/messages";
 import { TimeMachineView, VIEW_TYPE_TIME_MACHINE } from "./ui/TimeMachineView";
 
 export type RepoContext = Extract<LocateResult, { ok: true }> & { history: HistoryService };
-export type RepoContextResult = RepoContext | Extract<LocateResult, { ok: false }>;
+export type RepoContextResult = RepoContext | LocateFailure;
 
 export default class GitTimeMachinePlugin extends Plugin {
   settings: GtmSettings = { ...DEFAULT_SETTINGS };
@@ -77,13 +79,16 @@ export default class GitTimeMachinePlugin extends Plugin {
     return this.context;
   }
 
+  /** Set on a phone or tablet, where there is no git program to run; null on a desktop. */
+  unavailable(): LocateFailure | null {
+    const device = mobileDeviceName(Platform);
+    return device ? { ok: false, reason: "mobile", device } : null;
+  }
+
   async openForFile(file: TFile | null): Promise<void> {
-    if (!file) {
-      new Notice("Open a note first, then open Time Machine.");
-      return;
-    }
-    if (fileKind(file.path) === "unsupported") {
-      new Notice("Time Machine can't show this file type yet.");
+    const notice = cannotOpenNotice(file?.path ?? null, this.unavailable());
+    if (!file || notice) {
+      if (notice) new Notice(notice, 10000);
       return;
     }
     const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_TIME_MACHINE)[0] ?? this.app.workspace.getLeaf("tab");
@@ -92,6 +97,9 @@ export default class GitTimeMachinePlugin extends Plugin {
   }
 
   private async buildContext(): Promise<RepoContextResult> {
+    // Everything below runs the git program through Node, which a phone or tablet does not have.
+    const unavailable = this.unavailable();
+    if (unavailable) return unavailable;
     const adapter = this.app.vault.adapter;
     if (!(adapter instanceof FileSystemAdapter)) return { ok: false, reason: "no-repo", searched: "(this vault is not stored on disk)" };
     const result = await locateRepo({

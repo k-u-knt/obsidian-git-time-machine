@@ -1,6 +1,6 @@
-import { realpath } from "fs/promises";
-import path from "path";
+import type { PlatformPath } from "path";
 import { GitRunner } from "./GitRunner";
+import { loadNode } from "./node";
 
 export interface ObsidianGitSettings {
   basePath?: string;
@@ -19,30 +19,39 @@ export interface LocateInput {
 export type LocateResult =
   | { ok: true; git: GitRunner; repoRoot: string; paths: PathMapper }
   | { ok: false; reason: "no-git"; tried: string[] }
-  | { ok: false; reason: "no-repo"; searched: string };
+  | { ok: false; reason: "no-repo"; searched: string }
+  /** A phone or tablet: there is no git program to run. `device` is the name shown to the user. */
+  | { ok: false; reason: "mobile"; device: string };
+
+export type LocateFailure = Extract<LocateResult, { ok: false }>;
 
 /** Obsidian started from the Dock does not get the shell PATH, so well-known locations are tried too. */
 export const DEFAULT_GIT_CANDIDATES = ["git", "/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"];
 
-/** Maps between vault-relative paths (Obsidian) and repo-relative paths (git). Both use "/". */
+/**
+ * Maps between vault-relative paths (Obsidian) and repo-relative paths (git). Both use "/".
+ * Node's `path` module is handed in by locateRepo(): it exists only on a desktop (see loadNode).
+ */
 export class PathMapper {
   constructor(
     readonly vaultRoot: string,
     readonly repoRoot: string,
+    private readonly path: PlatformPath,
   ) {}
 
   toRepo(vaultPath: string): string | null {
-    return inside(path.relative(this.repoRoot, path.join(this.vaultRoot, vaultPath)));
+    return this.inside(this.path.relative(this.repoRoot, this.path.join(this.vaultRoot, vaultPath)));
   }
 
   toVault(repoPath: string): string | null {
-    return inside(path.relative(this.vaultRoot, path.join(this.repoRoot, repoPath)));
+    return this.inside(this.path.relative(this.vaultRoot, this.path.join(this.repoRoot, repoPath)));
   }
-}
 
-function inside(rel: string): string | null {
-  if (rel === "" || rel === ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel)) return null;
-  return rel.split(path.sep).join("/");
+  private inside(rel: string): string | null {
+    const { sep } = this.path;
+    if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || this.path.isAbsolute(rel)) return null;
+    return rel.split(sep).join("/");
+  }
 }
 
 export async function findGit(candidates: string[]): Promise<string | null> {
@@ -68,6 +77,7 @@ export async function locateRepo(input: LocateInput): Promise<LocateResult> {
   const gitPath = await findGit(candidates);
   if (!gitPath) return { ok: false, reason: "no-git", tried: candidates };
 
+  const { realpath, path } = await loadNode();
   const vaultRoot = await realpath(input.vaultBasePath);
   const relStart = input.repoPathSetting.trim() || input.obsidianGit?.basePath?.trim() || "";
   const start = path.resolve(vaultRoot, relStart);
@@ -78,5 +88,5 @@ export async function locateRepo(input: LocateInput): Promise<LocateResult> {
   } catch {
     return { ok: false, reason: "no-repo", searched: start };
   }
-  return { ok: true, git: new GitRunner(gitPath, repoRoot), repoRoot, paths: new PathMapper(vaultRoot, repoRoot) };
+  return { ok: true, git: new GitRunner(gitPath, repoRoot), repoRoot, paths: new PathMapper(vaultRoot, repoRoot, path) };
 }

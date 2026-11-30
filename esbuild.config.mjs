@@ -43,6 +43,9 @@ const context = await esbuild.context({
   ],
   format: "cjs",
   target: "es2022",
+  // Node modules are loaded on first use with `await import(...)` (src/git/node.ts). Electron's renderer cannot
+  // import() a Node module, so make esbuild emit require() for it. scripts/check-bundle.mjs fails the build otherwise.
+  supported: { "dynamic-import": false },
   logLevel: "info",
   sourcemap: prod ? false : "inline",
   treeShaking: true,

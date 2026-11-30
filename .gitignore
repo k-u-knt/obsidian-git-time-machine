@@ -8,3 +8,5 @@ data.json
 # Working notes (design spec, plans, manual checklists) stay local
 docs/
 .superpowers/
+# Code graph built by graphify (regenerated with `graphify update .`)
+graphify-out/

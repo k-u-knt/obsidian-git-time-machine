@@ -1,20 +1,5 @@
-import { execFile } from "child_process";
-
-export class GitError extends Error {
-  constructor(
-    message: string,
-    readonly args: string[],
-    readonly stderr: string,
-    readonly exitCode: number | null,
-  ) {
-    super(message);
-    this.name = "GitError";
-  }
-
-  get isLockError(): boolean {
-    return /\.lock\b|could not lock|unable to create .*lock/i.test(this.stderr);
-  }
-}
+import { GitError } from "./GitError";
+import { loadNode } from "./node";
 
 /**
  * Global options on every call: raw UTF-8 paths, file names never treated as glob patterns ("Note [1].md",
@@ -49,7 +34,8 @@ export class GitRunner {
     }
   }
 
-  private once(args: string[]): Promise<Buffer> {
+  private async once(args: string[]): Promise<Buffer> {
+    const { execFile } = await loadNode();
     const full = [...BASE_ARGS, ...args];
     return new Promise((resolve, reject) => {
       execFile(

@@ -21,7 +21,7 @@ import { EditorSync } from "../restore/EditorSync";
 import { textTargetFor } from "../restore/targets";
 import { Restorer, StaleWriteError, type TextTarget } from "../restore/Restorer";
 import { confirmModal } from "./ConfirmModal";
-import { describeError, describeLocateError } from "./messages";
+import { describeError, describeLocateError, locateErrorTitle } from "./messages";
 import { Timeline } from "./Timeline";
 import { buildTimeline, dayLabel, mergeVersions, timeLabel, type TimelineEntry, type TimelineModel } from "./timelineModel";
 
@@ -155,10 +155,12 @@ export class TimeMachineView extends ItemView {
     const res = await this.plugin.getRepoContext();
     if (token !== this.loadToken) return;
     if (!res.ok) {
-      return this.showMessage("Git Time Machine can't read history yet", describeLocateError(res), () => {
+      const retry = () => {
         this.plugin.resetRepoContext();
         void this.loadFile();
-      });
+      };
+      // On a phone or tablet nothing can change the answer, so there is no "Try again".
+      return this.showMessage(locateErrorTitle(res), describeLocateError(res), res.reason === "mobile" ? undefined : retry);
     }
     this.ctx = res;
     if (!this.file()) return this.showMessage("File not found", path);

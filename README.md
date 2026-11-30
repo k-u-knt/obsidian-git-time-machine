@@ -7,7 +7,8 @@ Obsidian renders them, and bring back exactly the part you need.
 It is made for vaults that [Obsidian Git](https://github.com/Vinzent03/obsidian-git) commits automatically
 (for example every 10 minutes), but works with any Git repository that contains the vault.
 
-**Desktop only** (it runs the `git` program). Developed and tested on macOS.
+**Time Machine works on a Mac or PC** (it runs the `git` program). On a phone or tablet the plugin loads and stays
+enabled, and says that Time Machine is not available there: see [Mobile](#mobile). Developed and tested on macOS.
 
 ## What it does
 
@@ -57,6 +58,21 @@ download `main.js`, `manifest.json` and `styles.css` from the latest release int
 
 Your vault (or a folder above it) must be a Git repository with some history, for example from Obsidian Git.
 
+## Mobile
+
+Obsidian on an iPad, iPhone or Android device has no `git` program, so Time Machine cannot read history there.
+The plugin is not marked desktop-only, so it still loads and stays enabled on those devices:
+
+- The ribbon icon, the **Open Time Machine for current file** command and **Show in Time Machine** open the
+  Time Machine tab, which says "Time Machine isn't available on iPad" (or iPhone, this phone, this tablet) and
+  that it works on a Mac or PC. With no note open, the ribbon icon shows the same sentence as a notice.
+- The settings tab shows the same sentence. The settings stay editable, because they are shared with your
+  desktop through the vault.
+- Nothing else happens: no history is read, and nothing can be restored or changed.
+
+Tested in Obsidian's phone and tablet emulation on macOS only. **Behaviour on a real iPad or iPhone has not been
+checked yet.**
+
 ## Disclosures
 
 - **Git is only read.** The plugin runs `git --version`, `git rev-parse`, `git log` and `git show` on your
@@ -86,9 +102,13 @@ npm install
 npm run dev            # watch build into main.js (set GTM_TEST_VAULT to copy each build into a test vault)
 npm test               # unit tests (vitest)
 npm run lint           # Obsidian's ESLint rules (eslint-plugin-obsidianmd)
-npm run build          # type-check + production build
+npm run build          # type-check + production build + bundle check (see below)
 npm run install-vault  # build and copy into a vault: pass its folder, set OBSIDIAN_VAULT, or use .vault-path
 ```
+
+`npm run build` ends with `scripts/check-bundle.mjs`, which fails the build if `main.js` would not load without
+Node.js (a phone or tablet) or would load a Node.js module in a way Obsidian's desktop app cannot resolve. Node.js
+modules enter the plugin only through `loadNode()` in `src/git/node.ts`, on first use.
 
 Releases: `npm version patch` (tags without a "v", via `.npmrc`), `git push --follow-tags`, and GitHub Actions
 lints, tests and builds a draft release from the tag.
